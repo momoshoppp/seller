@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- 版本標記：白標版 v1.0 ( 自助設定 · 授權碼驗證 · 可轉售 ) -->
+    <!-- 版本標記：白標版 v1.0 -->
     <title>賣場管理系統</title>
     
     <script src="https://cdn.tailwindcss.com"></script>
@@ -63,15 +63,27 @@
         import { initializeApp } from 'firebase/app';
         import { getFirestore, collection, doc, onSnapshot, setDoc, writeBatch, serverTimestamp, deleteDoc } from 'firebase/firestore';
         import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
-        import { Lock, Plus, X, Sparkles, Loader2, User, DollarSign, Trash2, Settings, ListChecks, Copy, AlertTriangle, FileText, Truck, Link as LinkIcon, Calendar, CheckCircle, MessageCircle, Phone, Package, PackageCheck, PackageX, ShoppingCart, Users, RefreshCw, Search, Filter, Send, Bell, DollarSign as MoneyIcon, Fingerprint, Shield, ShieldCheck, RotateCcw, Gift, Wallet, TrendingUp, TrendingDown, History, Minus, Printer, FileOutput, MapPin, CreditCard, BarChart3, ChevronRight, ChevronDown, Tag, Zap, Clock, ToggleLeft, ToggleRight, Settings2 } from 'lucide-react';
+        import { Lock, Plus, X, Sparkles, Loader2, User, DollarSign, Trash2, Settings, ListChecks, Copy, AlertTriangle, FileText, Truck, Link as LinkIcon, Calendar, CheckCircle, MessageCircle, Phone, Package, PackageCheck, PackageX, ShoppingCart, Users, RefreshCw, Search, Filter, Send, Bell, DollarSign as MoneyIcon, Fingerprint, Shield, ShieldCheck, RotateCcw, Gift, Wallet, TrendingUp, TrendingDown, History, Minus, Printer, FileOutput, MapPin, CreditCard, BarChart3, ChevronRight, ChevronDown, Tag, Zap, Clock, ToggleLeft, ToggleRight } from 'lucide-react';
 
-        // ═══ 白標版設定系統 ═══
-        const SETUP_KEY = 'shop-erp-config';
-        const LICENSE_KEY = 'shop-erp-license';
+        // ═══════════════════════════════════════════════════════════════
+        // ⚙️ 賣家設定區（出貨前由 Fann 填入買家的 Firebase 設定）
+        // ═══════════════════════════════════════════════════════════════
+        const firebaseConfig = {
+          apiKey:  "AIzaSyDDaVPTTOt84KCjn9iV1Da4pKrxul2iaPw",
+          authDomain:  "momoshop-29cde.firebaseapp.com",
+          projectId:  "momoshop-29cde",
+          storageBucket: "momoshop-29cde.firebasestorage.app",
+          messagingSenderId: "572716363964",
+          appId: "請填入" "1:572716363964:web:88bfafd0cf72b1c57d20b9"
+};
+        // ═══════════════════════════════════════════════════════════════
+
         const SHIPPING_FEE = 38;
         const ARCHIVE_DAYS_THRESHOLD = 60;
         const BIOMETRIC_KEY = 'shop-erp-bio-cred';
         const BIOMETRIC_ENABLED_KEY = 'shop-erp-bio-on';
+        const SETUP_KEY = 'shop-erp-config';
+        const LICENSE_KEY = 'shop-erp-license';
 
         // ✅ 授權碼驗證
         const verifyLicense = (code) => {
@@ -79,35 +91,33 @@
             const cl = code.trim().toUpperCase();
             if (!/^FB-[A-Z0-9]{6}-[A-Z0-9]{2}$/.test(cl)) return false;
             const body = cl.substring(3, 9);
-            const check = cl.substring(10);
             let sum = 0;
             for (let i = 0; i < body.length; i++) sum += body.charCodeAt(i);
-            return ((sum * 7) % 1296).toString(36).toUpperCase().padStart(2, '0') === check;
+            return ((sum * 7) % 1296).toString(36).toUpperCase().padStart(2, '0') === cl.substring(10);
         };
-
-        // 設定讀寫
-        const loadSetup = () => { try { return JSON.parse(localStorage.getItem(SETUP_KEY)); } catch { return null; } };
-        const saveSetup = (cfg) => localStorage.setItem(SETUP_KEY, JSON.stringify(cfg));
         const isLicensed = () => verifyLicense(localStorage.getItem(LICENSE_KEY));
 
-        // ═══ 動態初始化 Firebase ═══
+        // ✅ 品牌設定（品牌名 + PIN + LINE，從 localStorage 讀取）
+        const loadSetup = () => { try { return JSON.parse(localStorage.getItem(SETUP_KEY)); } catch { return null; } };
+        const saveSetup = (cfg) => localStorage.setItem(SETUP_KEY, JSON.stringify(cfg));
         const _setup = loadSetup();
+
+        // ✅ 安全初始化 Firebase
         let app = null, auth = null, db = null;
         let appId = 'shop-erp-v1';
-        let ADMIN_PIN = '8888';
-        let LINE_OA_ID = '';
-        let BRAND_NAME = '我的賣場';
+        let ADMIN_PIN = _setup ? (_setup.pin || '8888') : '8888';
+        let LINE_OA_ID = _setup ? (_setup.line || '') : '';
+        let BRAND_NAME = _setup ? (_setup.brand || '我的賣場') : '我的賣場';
+        let FIREBASE_OK = false;
 
-        if (_setup && _setup.fc) {
-            try {
-                app = initializeApp(_setup.fc);
+        try {
+            if (firebaseConfig.apiKey && !firebaseConfig.apiKey.includes('請填入')) {
+                app = initializeApp(firebaseConfig);
                 auth = getAuth(app);
                 db = getFirestore(app);
-                ADMIN_PIN = _setup.pin || '8888';
-                LINE_OA_ID = _setup.line || '';
-                BRAND_NAME = _setup.brand || '我的賣場';
-            } catch (e) { console.error('Firebase init error:', e); }
-        }
+                FIREBASE_OK = true;
+            }
+        } catch (e) { console.error('Firebase init error:', e); }
 
         // ─── WebAuthn 生物辨識工具函式 ───────────────────────────────
         // 檢查裝置是否支援
@@ -3299,7 +3309,7 @@
           );
         };
 
-        // ═══ 授權碼輸入頁 ═══
+        // ═══ 授權碼頁 ═══
         const LicensePage = () => {
             const [code, setCode] = useState('');
             const [err, setErr] = useState('');
@@ -3314,10 +3324,8 @@
                             placeholder="FB-XXXXXX-XX"
                             className="w-full py-4 px-4 rounded-2xl text-center text-lg font-black tracking-[0.15em] outline-none bg-[#F5F1EA] border-none focus:ring-2 ring-[#EDE6DA] mb-4"/>
                         <button onClick={() => {
-                            if (verifyLicense(code)) {
-                                localStorage.setItem(LICENSE_KEY, code.trim().toUpperCase());
-                                window.location.reload();
-                            } else { setErr('授權碼無效，請確認後再試'); }
+                            if (verifyLicense(code)) { localStorage.setItem(LICENSE_KEY, code.trim().toUpperCase()); window.location.reload(); }
+                            else { setErr('授權碼無效，請確認後再試'); }
                         }} className="w-full py-4 bg-[#333] text-white rounded-2xl text-xs font-bold tracking-widest active:scale-95 transition-all">
                             啟用系統
                         </button>
@@ -3326,60 +3334,44 @@
             );
         };
 
-        // ═══ 初始設定精靈 ═══
+        // ═══ 精簡設定精靈（只要品牌 + PIN + LINE，不用碰 Firebase）═══
         const SetupWizard = () => {
             const [step, setStep] = useState(1);
             const [brand, setBrand] = useState('');
             const [pin, setPin] = useState('');
             const [line, setLine] = useState('');
-            const [fbRaw, setFbRaw] = useState('');
             const [err, setErr] = useState('');
-
-            const parseFB = (raw) => {
-                try {
-                    const s = raw.indexOf(String.fromCharCode(123));
-                    const e = raw.lastIndexOf(String.fromCharCode(125));
-                    if (s < 0 || e <= s) return null;
-                    let j = raw.substring(s, e+1).replace(/([a-zA-Z0-9_]+)\s*:/g, '"$1":').replace(/'/g, '"').replace(/,\s*([\]}])/g, '$1');
-                    const o = JSON.parse(j);
-                    return (o.apiKey && o.projectId) ? o : null;
-                } catch { return null; }
-            };
-
             const finish = () => {
-                setErr('');
                 if (!brand.trim()) { setErr('請填品牌名稱'); setStep(1); return; }
                 if (!/^\d{4,6}$/.test(pin)) { setErr('PIN 請設 4-6 位數字'); setStep(2); return; }
-                const fc = parseFB(fbRaw);
-                if (!fc) { setErr('Firebase 設定格式錯誤'); setStep(3); return; }
-                saveSetup({ brand: brand.trim(), pin, line: line.replace('@','').trim(), fc });
+                saveSetup({ brand: brand.trim(), pin, line: line.replace('@','').trim() });
                 window.location.reload();
             };
-
             return (
                 <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-[#FAF7F2]">
-                    <div className="w-full max-w-md">
+                    <div className="w-full max-w-sm">
                         <div className="text-center mb-6">
-                            <Settings2 size={32} className="mx-auto mb-3 text-[#B8A582]"/>
-                            <h1 className="text-xl font-black text-[#3A3A3A]">初始設定</h1>
-                            <p className="text-[11px] text-[#6B6B6B] font-bold mt-1">3 個步驟，開始使用</p>
+                            <Sparkles size={32} className="mx-auto mb-3 text-[#B8A582]"/>
+                            <h1 className="text-xl font-black text-[#3A3A3A]">歡迎！設定您的賣場</h1>
+                            <p className="text-[11px] text-[#6B6B6B] font-bold mt-1">只要 2 步，馬上開始</p>
                         </div>
                         <div className="flex justify-center gap-2 mb-5">
-                            {[1,2,3].map(s=><div key={s} className={`h-1.5 rounded-full transition-all ${s===step?'w-8 bg-[#B8A582]':s<step?'w-8 bg-[#C9D4B0]':'w-4 bg-[#EDE6DA]'}`}/>)}
+                            {[1,2].map(n=><div key={n} className={`h-1.5 rounded-full transition-all ${n===step?'w-8 bg-[#B8A582]':n<step?'w-8 bg-[#C9D4B0]':'w-4 bg-[#EDE6DA]'}`}/>)}
                         </div>
                         <div className="bg-white rounded-[2.5rem] p-8 shadow-xl border border-white space-y-5">
                             {err && <div className="bg-[#EBD5D0] border border-[#D9BDB5] rounded-xl px-3 py-2 text-[11px] font-bold text-[#A05550]">{err}</div>}
                             {step===1 && <>
-                                <div className="text-center"><h3 className="font-black text-[#3A3A3A]">Step 1 · 品牌名稱</h3></div>
+                                <div className="text-center"><h3 className="font-black text-[#3A3A3A]">Step 1 · 您的品牌名稱</h3>
+                                <p className="text-[10px] text-[#888888] font-bold mt-1">會顯示在登入頁和揀貨單上</p></div>
                                 <input value={brand} onChange={e=>setBrand(e.target.value)} placeholder="例：Sara Boutique"
-                                    className="w-full py-4 px-4 rounded-2xl text-center text-lg font-black outline-none bg-[#F5F1EA] border-none focus:ring-2 ring-[#EDE6DA]"/>
+                                    className="w-full py-4 px-4 rounded-2xl text-center text-lg font-black outline-none bg-[#F5F1EA] border-none"/>
                                 <button onClick={()=>{if(brand.trim()){setErr('');setStep(2);}else setErr('請填品牌名稱');}}
                                     className="w-full py-4 bg-[#333] text-white rounded-2xl text-xs font-bold tracking-widest active:scale-95">下一步</button>
                             </>}
                             {step===2 && <>
                                 <div className="text-center"><h3 className="font-black text-[#3A3A3A]">Step 2 · 安全設定</h3></div>
                                 <div className="space-y-1">
-                                    <label className="text-[10px] font-black text-[#6B6B6B] uppercase">管理員 PIN（4-6位數字）</label>
+                                    <label className="text-[10px] font-black text-[#6B6B6B] uppercase">管理員密碼（4-6位數字）</label>
                                     <input value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,'').slice(0,6))} placeholder="例：1234"
                                         className="w-full py-3.5 px-4 rounded-2xl text-center text-lg font-black tracking-[0.3em] outline-none bg-[#F5F1EA] border-none"/>
                                 </div>
@@ -3390,22 +3382,8 @@
                                 </div>
                                 <div className="flex gap-2">
                                     <button onClick={()=>{setErr('');setStep(1);}} className="flex-1 py-3.5 bg-[#F5F1EA] text-[#6B6B6B] rounded-2xl text-xs font-bold">上一步</button>
-                                    <button onClick={()=>{if(/^\d{4,6}$/.test(pin)){setErr('');setStep(3);}else setErr('PIN 請設 4-6 位數字');}}
-                                        className="flex-1 py-3.5 bg-[#333] text-white rounded-2xl text-xs font-bold">下一步</button>
-                                </div>
-                            </>}
-                            {step===3 && <>
-                                <div className="text-center"><h3 className="font-black text-[#3A3A3A]">Step 3 · Firebase 設定</h3></div>
-                                <div className="bg-[#EDE2CC] rounded-xl px-3 py-2.5 border border-[#C9B88A]">
-                                    <p className="text-[10px] text-[#8A6D3B] font-bold leading-relaxed">💡 請參考教學文件建立 Firebase 專案，複製 firebaseConfig 貼到下方</p>
-                                </div>
-                                <textarea value={fbRaw} onChange={e=>setFbRaw(e.target.value)} rows={7}
-                                    placeholder={'const firebaseConfig = {\n  apiKey: "...",\n  projectId: "...",\n  ...\n};'}
-                                    className="w-full py-3 px-4 rounded-2xl text-[11px] font-mono outline-none bg-[#F5F1EA] border-none resize-none"/>
-                                <div className="flex gap-2">
-                                    <button onClick={()=>{setErr('');setStep(2);}} className="flex-1 py-3.5 bg-[#F5F1EA] text-[#6B6B6B] rounded-2xl text-xs font-bold">上一步</button>
                                     <button onClick={finish} className="flex-1 py-3.5 bg-[#B8A582] text-white rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5">
-                                        <CheckCircle size={14}/> 完成
+                                        <CheckCircle size={14}/> 完成！開始使用
                                     </button>
                                 </div>
                             </>}
@@ -3415,10 +3393,22 @@
             );
         };
 
+        // ═══ Firebase 未設定提示（Fann 忘記填 config 時顯示）═══
+        const NotConfigured = () => (
+            <div className="min-h-screen flex flex-col items-center justify-center p-6 bg-[#FAF7F2]">
+                <div className="w-full max-w-xs text-center">
+                    <AlertTriangle size={32} className="mx-auto mb-4 text-[#B8A582]"/>
+                    <h1 className="text-xl font-black text-[#3A3A3A] mb-2">系統尚未設定</h1>
+                    <p className="text-[11px] text-[#6B6B6B] font-bold">請聯繫賣家協助設定</p>
+                </div>
+            </div>
+        );
+
         // ═══ 條件渲染 ═══
         const Root = () => {
+            if (!FIREBASE_OK) return <NotConfigured/>;
             if (!isLicensed()) return <LicensePage/>;
-            if (!_setup || !db) return <SetupWizard/>;
+            if (!_setup) return <SetupWizard/>;
             return <App/>;
         };
         createRoot(document.getElementById('root')).render(<Root/>);
